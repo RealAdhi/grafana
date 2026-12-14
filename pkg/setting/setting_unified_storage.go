@@ -77,32 +77,34 @@ var knownUnifiedStorageKeys = map[string]string{
 }
 
 const (
-	PlaylistResource         = "playlists.playlist.grafana.app"
-	FolderResource           = "folders.folder.grafana.app"
-	DashboardResource        = "dashboards.dashboard.grafana.app"
-	ShortURLResource         = "shorturls.shorturl.grafana.app"
-	SnapshotResource         = "snapshots.dashboard.grafana.app"
-	LibraryPanelResource     = "librarypanels.dashboard.grafana.app"
-	StarsResource            = "stars.collections.grafana.app"
-	PreferencesResource      = "preferences.preferences.grafana.app"
-	DataSourceResources      = "datasources.datasource.grafana.app" // All datasources
-	QueryCacheConfigResource = "querycacheconfigs.querycaching.grafana.app"
-	minimumKVLeaseTTL        = 10 * time.Second
-	maximumKVLeaseTTL        = 10 * time.Minute
+	PlaylistResource          = "playlists.playlist.grafana.app"
+	FolderResource            = "folders.folder.grafana.app"
+	DashboardResource         = "dashboards.dashboard.grafana.app"
+	ShortURLResource          = "shorturls.shorturl.grafana.app"
+	SnapshotResource          = "snapshots.dashboard.grafana.app"
+	LibraryPanelResource      = "librarypanels.dashboard.grafana.app"
+	StarsResource             = "stars.collections.grafana.app"
+	PreferencesResource       = "preferences.preferences.grafana.app"
+	DataSourceResources       = "datasources.datasource.grafana.app" // All datasources
+	AppPluginSettingsResource = "app.plugins.grafana.app"            // All app plugin settings
+	QueryCacheConfigResource  = "querycacheconfigs.querycaching.grafana.app"
+	minimumKVLeaseTTL         = 10 * time.Second
+	maximumKVLeaseTTL         = 10 * time.Minute
 )
 
 // MigratedUnifiedResources maps resources to a boolean indicating if migration is enabled by default
 var MigratedUnifiedResources = map[string]bool{
-	PlaylistResource:         true,  // Only Mode5!
-	FolderResource:           true,  // Only Mode5!
-	DashboardResource:        true,  // Only Mode5!
-	ShortURLResource:         true,  // Only Mode5!
-	SnapshotResource:         false, // Requires kubernetesSnapshots to be enabled by default
-	LibraryPanelResource:     false, // Explicit migration opt-in; legacy storage remains the default
-	StarsResource:            true,  // Only Mode5!
-	PreferencesResource:      true,  // Only Mode5!
-	DataSourceResources:      false,
-	QueryCacheConfigResource: false,
+	PlaylistResource:          true,  // Only Mode5!
+	FolderResource:            true,  // Only Mode5!
+	DashboardResource:         true,  // Only Mode5!
+	ShortURLResource:          true,  // Only Mode5!
+	SnapshotResource:          false, // Requires kubernetesSnapshots to be enabled by default
+	LibraryPanelResource:      false, // Explicit migration opt-in; legacy storage remains the default
+	StarsResource:             true,  // Only Mode5!
+	PreferencesResource:       true,  // Only Mode5!
+	DataSourceResources:       false,
+	AppPluginSettingsResource: false,
+	QueryCacheConfigResource:  false,
 }
 
 // applyUnifiedStorageEnvOverrides scans environment variables matching
@@ -676,17 +678,12 @@ func explicitlySet(section *ini.Section, key string) bool {
 	return section.HasKey(key) && strings.TrimSpace(section.Key(key).String()) != ""
 }
 
-// AppPluginSettingsWildcard is a config key that applies to all app plugin settings
-// resources when no plugin-specific override exists. Configure it as:
-//
-//	[unified_storage.app.*-app]
-//	dualWriterMode = 1 // or 5
-const AppPluginSettingsWildcard = "app.*-app"
-
 // UnifiedStorageConfig returns the UnifiedStorageConfig for a resource. An app plugin's
 // settings resource ("app.<plugin-id>") without its own entry takes the dual writer mode
-// of AppPluginSettingsWildcard. Plugins can load after startup, so this resolves the
-// wildcard on read instead of writing an entry for each plugin into the shared map.
+// of AppPluginSettingsResource, which configures every app plugin's settings at once, as
+// DataSourceResources does for datasources. Plugins can load after startup, so this
+// resolves the shared entry on read instead of writing an entry for each plugin into the
+// shared map.
 func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
 	if cfg.UnifiedStorage == nil {
 		return UnifiedStorageConfig{}
@@ -694,9 +691,9 @@ func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
 	if config, ok := cfg.UnifiedStorage[resource]; ok {
 		return config
 	}
-	if strings.HasPrefix(resource, "app.") && strings.HasSuffix(resource, "-app") {
-		if fallback, ok := cfg.UnifiedStorage[AppPluginSettingsWildcard]; ok {
-			return UnifiedStorageConfig{DualWriterMode: fallback.DualWriterMode}
+	if resource != AppPluginSettingsResource && strings.HasPrefix(resource, "app.") && strings.HasSuffix(resource, "-app") {
+		if shared, ok := cfg.UnifiedStorage[AppPluginSettingsResource]; ok {
+			return UnifiedStorageConfig{DualWriterMode: shared.DualWriterMode}
 		}
 	}
 	return UnifiedStorageConfig{}

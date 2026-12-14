@@ -37,5 +37,5 @@ it under the plugin ID. In single-tenant Grafana, `appplugins.registerAPIServer`
 also turns on the router middleware, since only the router serves settings. The embedded API server
 no longer registers it.
 
-The router resolves wildcard settings storage configuration at startup, before the
+The router resolves the shared settings storage configuration (`[unified_storage.app.plugins.grafana.app]`) at startup, before the
 shared dual-write service starts serving requests.
